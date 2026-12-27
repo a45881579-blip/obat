@@ -11,8 +11,8 @@ android {
         applicationId = "id.obat.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         // Alamat situs Obat di Vercel. Bisa diganti: gradle assembleDebug -PappUrl=https://...
         val appUrl = (project.findProperty("appUrl") as String?) ?: "https://obat-brown.vercel.app"

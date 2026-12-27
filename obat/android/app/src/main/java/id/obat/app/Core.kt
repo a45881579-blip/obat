@@ -10,6 +10,13 @@ data class Dose(
     val note: String,
     val time: String,
     val repeat: Int = 0,
+    /** Tanggal jadwal "yyyy-MM-dd" (kosong untuk tes). */
+    val date: String = "",
+    val days: Set<Int> = (0..6).toSet(),
+    val startDate: String = "",
+    val endDate: String = "",
+    /** Tanggal hari ini bila dosis ini sudah diminum/dilewati. */
+    val doneDate: String = "",
 ) {
     fun label(): String = if (note.isBlank()) name else "$name — $note"
 }
@@ -41,6 +48,20 @@ object Prefs {
 
     fun setMeds(c: Context, json: String) {
         sp(c).edit().putString("meds", json).apply()
+    }
+
+    /** Catatan "sudah minum" yang belum terkirim (mis. tidak ada internet). */
+    @Synchronized
+    fun queue(c: Context): Set<String> = HashSet(sp(c).getStringSet("queue", emptySet()) ?: emptySet())
+
+    @Synchronized
+    fun enqueue(c: Context, item: String) {
+        sp(c).edit().putStringSet("queue", HashSet(queue(c)).apply { add(item) }).apply()
+    }
+
+    @Synchronized
+    fun dequeue(c: Context, item: String) {
+        sp(c).edit().putStringSet("queue", HashSet(queue(c)).apply { remove(item) }).apply()
     }
 
     fun scheduledIds(c: Context): Set<String> =

@@ -53,11 +53,20 @@ class AlarmService : Service() {
                 .putExtra(Scheduler.X_NOTE, d.note)
                 .putExtra(Scheduler.X_TIME, d.time)
                 .putExtra(Scheduler.X_REPEAT, d.repeat)
+                .putExtra(Scheduler.X_DATE, d.date)
             try {
                 ContextCompat.startForegroundService(ctx, i)
             } catch (ignored: Exception) {
                 Notifs.fallback(ctx, d)
             }
+        }
+
+        /** Dosis dicatat lewat layar aplikasi: keluarkan hanya dosis itu. */
+        fun remove(ctx: Context, name: String, time: String) {
+            val gone = ringing.values.filter { it.name == name && it.time == time }
+            if (gone.isEmpty()) return
+            for (d in gone) ringing.remove(d.key)
+            if (ringing.isEmpty()) stop(ctx)
         }
 
         fun stop(ctx: Context) {
@@ -97,6 +106,7 @@ class AlarmService : Service() {
             note = intent?.getStringExtra(Scheduler.X_NOTE) ?: "",
             time = intent?.getStringExtra(Scheduler.X_TIME) ?: "",
             repeat = intent?.getIntExtra(Scheduler.X_REPEAT, 0) ?: 0,
+            date = intent?.getStringExtra(Scheduler.X_DATE) ?: "",
         )
         ringing[d.key] = d
         createChannel()
@@ -310,9 +320,13 @@ object AlarmActions {
         val doses = AlarmService.snapshot()
         AlarmService.stop(app)
         for (d in doses) Scheduler.cancelSnooze(app, d.key)
+        // Simpan dulu, baru kirim: tidak hilang walau sedang offline.
+        for (d in doses) if (d.key != "test" && d.date.isNotEmpty()) {
+            Prefs.enqueue(app, "${d.key}|${d.date}")
+        }
         Thread {
             try {
-                Api.act(app, doses, "taken")
+                Api.flush(app)
             } finally {
                 onDone?.invoke()
             }
@@ -326,7 +340,7 @@ object AlarmActions {
         for (d in doses) if (d.key != "test") Scheduler.scheduleSnooze(app, d, 10, 0)
         Thread {
             try {
-                Api.act(app, doses, "snooze")
+                Api.snooze(app, doses)
             } finally {
                 onDone?.invoke()
             }

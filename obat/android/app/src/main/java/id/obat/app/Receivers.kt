@@ -14,6 +14,7 @@ class AlarmReceiver : BroadcastReceiver() {
             note = intent.getStringExtra(Scheduler.X_NOTE) ?: "",
             time = intent.getStringExtra(Scheduler.X_TIME) ?: "",
             repeat = intent.getIntExtra(Scheduler.X_REPEAT, 0),
+            date = intent.getStringExtra(Scheduler.X_DATE) ?: "",
         )
         val isSnooze = intent.getBooleanExtra(Scheduler.X_SNOOZE, false)
         // Bunyikan dulu; baru pasang jadwal hari berikutnya (kegagalan menjadwal tidak boleh membisukan alarm).

@@ -1,5 +1,7 @@
 import { q } from "@/lib/db";
-import { json, requireDevice, unauthorized, TIME_RE } from "@/lib/auth";
+import { json, requireDevice, unauthorized } from "@/lib/auth";
+import { parseMed } from "@/lib/medInput";
+import { MEDS_FOR_DEVICE } from "@/lib/sql";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,43 +9,30 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const dev = await requireDevice(req);
   if (!dev) return unauthorized();
-  const rows = await q(
-    `SELECT id, name, dose_note, times, active FROM medications
-     WHERE device_id = $1 ORDER BY active DESC, name`,
-    [dev.id],
-  );
+  const rows = await q(MEDS_FOR_DEVICE, [dev.id]);
   return json({ meds: rows, tz: dev.tz });
 }
 
 export async function POST(req: Request) {
   const dev = await requireDevice(req);
   if (!dev) return unauthorized();
-
-  let body: { name?: unknown; doseNote?: unknown; times?: unknown };
+  let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
     return json({ error: "Permintaan tidak valid." }, 400);
   }
-
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const doseNote = typeof body.doseNote === "string" ? body.doseNote.trim() : "";
-  const times = Array.isArray(body.times)
-    ? Array.from(new Set(body.times.filter((t): t is string => typeof t === "string" && TIME_RE.test(t)))).sort()
-    : [];
-
-  if (!name || name.length > 80) return json({ error: "Nama obat wajib diisi (maks. 80 huruf)." }, 400);
-  if (doseNote.length > 120) return json({ error: "Catatan dosis maks. 120 huruf." }, 400);
-  if (times.length === 0 || times.length > 12) return json({ error: "Isi 1 sampai 12 jam minum." }, 400);
+  const m = parseMed(body);
+  if (typeof m === "string") return json({ error: m }, 400);
 
   const count = await q<{ n: string }>("SELECT count(*)::text AS n FROM medications WHERE device_id = $1", [dev.id]);
   if (Number(count[0]?.n ?? 0) >= 50) return json({ error: "Maksimal 50 obat." }, 400);
 
   const rows = await q(
-    `INSERT INTO medications (device_id, name, dose_note, times)
-     VALUES ($1, $2, $3, $4::text[])
-     RETURNING id, name, dose_note, times, active`,
-    [dev.id, name, doseNote, times],
+    `INSERT INTO medications (device_id, name, dose_note, times, days, start_date, end_date, stock, per_dose, color)
+     VALUES ($1, $2, $3, $4::text[], $5::int[], $6::date, $7::date, $8::int, $9::int, $10)
+     RETURNING id`,
+    [dev.id, m.name, m.doseNote, m.times, m.days, m.startDate, m.endDate, m.stock, m.perDose, m.color],
   );
   return json({ med: rows[0] }, 201);
 }

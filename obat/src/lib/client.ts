@@ -7,6 +7,8 @@ export type NativeBridge = {
   doseTaken(name: string, time: string): void;
   testAlarm(): void;
   openSetup(): void;
+  /** Tidak ada di APK versi lama. */
+  share?(text: string): void;
   status(): string;
 };
 

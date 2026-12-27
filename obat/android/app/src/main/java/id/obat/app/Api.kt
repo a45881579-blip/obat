@@ -53,11 +53,33 @@ object Api {
         null
     }
 
-    /**
-     * Catat ke server (taken / snooze) untuk dosis yang sedang berbunyi.
-     * Dosis di server dicocokkan lewat nama obat dan jam.
-     */
-    fun act(ctx: Context, doses: List<Dose>, action: String) {
+    /** Kirim catatan "sudah minum" yang tertunda. Format item: "idObat|HH:MM|yyyy-MM-dd". */
+    @Synchronized
+    fun flush(ctx: Context) {
+        for (item in Prefs.queue(ctx)) {
+            val p = item.split("|")
+            if (p.size != 3) {
+                Prefs.dequeue(ctx, item)
+                continue
+            }
+            try {
+                val body = JSONObject()
+                    .put("medicationId", p[0])
+                    .put("time", p[1])
+                    .put("date", p[2])
+                    .put("status", "taken")
+                    .toString()
+                val code = send(open(ctx, "/api/doses", "POST", fast = true), body).first
+                // Berhasil, atau ditolak permanen (obat dihapus / terlalu lama).
+                if (code in 200..299 || code == 400 || code == 404) Prefs.dequeue(ctx, item)
+            } catch (ignored: Exception) {
+                return
+            }
+        }
+    }
+
+    /** Catat penundaan ke server; dosis dicocokkan lewat nama obat dan jam. */
+    fun snooze(ctx: Context, doses: List<Dose>) {
         val real = doses.filter { it.key != "test" }
         if (real.isEmpty()) return
         try {
@@ -66,13 +88,12 @@ object Api {
             val arr = JSONObject(text).optJSONArray("pending") ?: return
             for (i in 0 until arr.length()) {
                 val e = arr.getJSONObject(i)
-                val match = real.any { it.name == e.optString("name") && it.time == e.optString("dose_time") }
-                if (match) {
-                    send(open(ctx, "/api/events/${e.optString("id")}/$action", "POST", fast = true), "{}")
+                if (real.any { it.name == e.optString("name") && it.time == e.optString("dose_time") }) {
+                    send(open(ctx, "/api/events/${e.optString("id")}/snooze", "POST", fast = true), "{}")
                 }
             }
         } catch (ignored: Exception) {
-            // gagal sinkron: alarm lokal tetap sudah berhenti
+            // gagal sinkron: alarm tunda lokal tetap terpasang
         }
     }
 }
@@ -82,6 +103,7 @@ object Sync {
     fun run(ctx: Context): Int {
         val app = ctx.applicationContext
         Api.register(app)
+        Api.flush(app)
         val meds = Api.fetchMeds(app)
         if (meds != null) Prefs.setMeds(app, meds)
         return Scheduler.scheduleAll(app)

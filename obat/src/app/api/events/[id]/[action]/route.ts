@@ -1,6 +1,7 @@
 import { q } from "@/lib/db";
 import { json, requireDevice, unauthorized } from "@/lib/auth";
 import { SNOOZE_MINUTES } from "@/lib/dose";
+import { STOCK_APPLY } from "@/lib/sql";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export async function POST(req: Request, ctx: Ctx) {
       const exists = await q(`SELECT 1 FROM dose_events WHERE id = $1 AND device_id = $2`, [id, dev.id]);
       if (!exists[0]) return json({ error: "Dosis tidak ditemukan." }, 404);
     }
+    await q(STOCK_APPLY, [id]);
     return json({ ok: true });
   }
 

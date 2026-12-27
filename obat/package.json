@@ -12,6 +12,7 @@
     "keys": "node scripts/generate-keys.mjs"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^6.0.0",
     "@neondatabase/serverless": "^1.2.2",
     "next": "^16.5.3",
     "react": "^19.3.1",

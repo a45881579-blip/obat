@@ -213,6 +213,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun doseTaken(name: String, time: String) {
             val app = applicationContext
+            ui.post { AlarmService.remove(app, name, time) }
             Thread { Scheduler.cancelSnoozeFor(app, name, time) }.start()
         }
 
@@ -222,6 +223,16 @@ class MainActivity : AppCompatActivity() {
             val c = Calendar.getInstance()
             val now = String.format(java.util.Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
             ui.post { AlarmService.ring(app, Dose("test", "Tes alarm", "Ini hanya uji coba", now)) }
+        }
+
+        @JavascriptInterface
+        fun share(text: String) {
+            ui.post {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                startActivity(Intent.createChooser(send, "Kirim laporan"))
+            }
         }
 
         @JavascriptInterface
