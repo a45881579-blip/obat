@@ -571,3 +571,28 @@ input:focus-visible {
     animation: none;
   }
 }
+
+/* status alarm Android */
+.native-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.native-list li {
+  padding: 6px 0 6px 28px;
+  position: relative;
+}
+.native-list li::before {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  font-weight: 800;
+}
+.native-list li.ok::before {
+  content: "✔";
+  color: var(--green);
+}
+.native-list li.bad::before {
+  content: "✖";
+  color: var(--coral);
+}

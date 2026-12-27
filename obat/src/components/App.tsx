@@ -30,6 +30,8 @@ interface InstallEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+type NativeStatus = { alarms: number; notif: boolean; fullScreen: boolean; battery: boolean };
+
 const SPEECH_TEXT = "Saatnya minum obat";
 
 function speak() {
@@ -70,6 +72,7 @@ export default function App() {
   const [standalone, setStandalone] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [native, setNative] = useState<NativeStatus | null>(null);
 
   // form tambah obat
   const [name, setName] = useState("");
@@ -98,10 +101,23 @@ export default function App() {
       const r = await api<{ meds: Med[]; tz: string }>(id, "/api/meds");
       setMeds(r.meds);
       setTz(r.tz);
+      try {
+        window.ObatNative?.sync();
+      } catch {
+        /* abaikan */
+      }
     } catch (e) {
       fail(e);
     }
   }, [fail]);
+
+  const readNative = useCallback(() => {
+    try {
+      if (window.ObatNative) setNative(JSON.parse(window.ObatNative.status()) as NativeStatus);
+    } catch {
+      /* abaikan */
+    }
+  }, []);
 
   const loadPending = useCallback(async () => {
     const id = deviceRef.current;
@@ -122,6 +138,12 @@ export default function App() {
     const id = loadDeviceId();
     deviceRef.current = id;
     setDeviceId(id);
+    try {
+      window.ObatNative?.setDeviceId(id);
+    } catch {
+      /* abaikan */
+    }
+    readNative();
     setStandalone(window.matchMedia("(display-mode: standalone)").matches);
     setPerm("Notification" in window ? Notification.permission : "unsupported");
 
@@ -171,10 +193,16 @@ export default function App() {
     navigator.serviceWorker?.addEventListener("message", onMessage);
 
     const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadPending();
+      if (document.visibilityState === "visible") {
+        void loadPending();
+        readNative();
+      }
     }, 15000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void loadPending();
+      if (document.visibilityState === "visible") {
+        void loadPending();
+        readNative();
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -187,7 +215,7 @@ export default function App() {
       window.removeEventListener("focus", onVisible);
       window.clearInterval(poll);
     };
-  }, [fail, loadMeds, loadPending]);
+  }, [fail, loadMeds, loadPending, readNative]);
 
   // ---------- alarm ----------
   useEffect(() => {
@@ -200,6 +228,9 @@ export default function App() {
       setBlocked(false);
       return;
     }
+
+    // Di dalam aplikasi Android, suara & ucapan dipegang oleh alarm sistem.
+    if (window.ObatNative) return;
 
     audio.loop = true;
     audio.volume = 1;
@@ -258,7 +289,14 @@ export default function App() {
   // ---------- aksi ----------
   const act = async (id: string, action: "taken" | "snooze") => {
     if (!deviceId) return;
+    const item = pending.find((x) => x.id === id);
     setPending((p) => p.filter((x) => x.id !== id));
+    try {
+      window.ObatNative?.stopAlarm(action);
+      if (action === "taken" && item) window.ObatNative?.doseTaken(item.name, item.dose_time);
+    } catch {
+      /* abaikan */
+    }
     try {
       await api(deviceId, `/api/events/${id}/${action}`, { method: "POST" });
     } catch (e) {
@@ -271,6 +309,11 @@ export default function App() {
     if (!deviceId) return;
     const ids = pending.map((p) => p.id);
     setPending([]);
+    try {
+      window.ObatNative?.stopAlarm("snooze");
+    } catch {
+      /* abaikan */
+    }
     await Promise.all(ids.map((id) => api(deviceId, `/api/events/${id}/snooze`, { method: "POST" }).catch(fail)));
     void loadPending();
   };
@@ -475,7 +518,39 @@ export default function App() {
         </div>
       )}
 
+      {/* ---------- Alarm Android (hanya di dalam aplikasi) ---------- */}
+      {native && (
+        <section className="card">
+          <h2>Alarm Android</h2>
+          <ul className="native-list">
+            <li className={native.alarms > 0 ? "ok" : "bad"}>
+              Jadwal alarm terpasang: <b>{native.alarms}</b>
+            </li>
+            <li className={native.notif ? "ok" : "bad"}>Notifikasi: {native.notif ? "diizinkan" : "belum diizinkan"}</li>
+            <li className={native.fullScreen ? "ok" : "bad"}>
+              Layar alarm saat terkunci: {native.fullScreen ? "aktif" : "belum aktif"}
+            </li>
+            <li className={native.battery ? "ok" : "bad"}>
+              Baterai tanpa batas: {native.battery ? "aktif" : "belum aktif"}
+            </li>
+          </ul>
+          <div className="row">
+            <button className="btn" onClick={() => window.ObatNative?.testAlarm()}>
+              🔊 Tes alarm
+            </button>
+            <button className="btn" onClick={() => window.ObatNative?.openSetup()}>
+              ⚙ Periksa izin
+            </button>
+          </div>
+          <p className="muted small">
+            Alarm dipasang di sistem HP, jadi tetap berbunyi keras walau layar terkunci atau aplikasi ditutup. HP yang mati total
+            tidak bisa membunyikan alarm.
+          </p>
+        </section>
+      )}
+
       {/* ---------- Persiapan ---------- */}
+      {!native && (
       <details className="card" open={!allSetUp}>
         <summary>
           <span>{allSetUp ? "✅ Persiapan selesai" : "Persiapan (3 langkah)"}</span>
@@ -539,6 +614,7 @@ export default function App() {
           </li>
         </ol>
       </details>
+      )}
 
       {/* ---------- Berikutnya ---------- */}
       {next && (

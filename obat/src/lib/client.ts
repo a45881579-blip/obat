@@ -1,5 +1,22 @@
 // Helper sisi browser.
 
+export type NativeBridge = {
+  setDeviceId(id: string): void;
+  sync(): void;
+  stopAlarm(action: string): void;
+  doseTaken(name: string, time: string): void;
+  testAlarm(): void;
+  openSetup(): void;
+  status(): string;
+};
+
+declare global {
+  interface Window {
+    /** Hanya ada di dalam aplikasi Android Obat. */
+    ObatNative?: NativeBridge;
+  }
+}
+
 const KEY = "obat.deviceId";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -9,6 +26,16 @@ export function isDeviceId(v: string): boolean {
 
 export function loadDeviceId(): string {
   try {
+    // Aplikasi Android mengirim kode perangkatnya lewat ?device=... (hanya diterima di dalam aplikasi).
+    if (window.ObatNative) {
+      const fromUrl = new URLSearchParams(window.location.search).get("device");
+      if (fromUrl && isDeviceId(fromUrl)) {
+        const id = fromUrl.toLowerCase();
+        localStorage.setItem(KEY, id);
+        window.history.replaceState(null, "", window.location.pathname);
+        return id;
+      }
+    }
     const saved = localStorage.getItem(KEY);
     if (saved && isDeviceId(saved)) return saved;
     const fresh = crypto.randomUUID();
@@ -22,6 +49,11 @@ export function loadDeviceId(): string {
 export function saveDeviceId(id: string): void {
   try {
     localStorage.setItem(KEY, id);
+  } catch {
+    /* abaikan */
+  }
+  try {
+    window.ObatNative?.setDeviceId(id);
   } catch {
     /* abaikan */
   }
